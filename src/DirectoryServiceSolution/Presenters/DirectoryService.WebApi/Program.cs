@@ -59,7 +59,7 @@ switch (environment)
         config = ApplicationConfig.CreateForDevelopment(".env", logger);
         break;
     case "production":
-        config = ApplicationConfig.CreateFromEnvironment(logger);
+        config = ApplicationConfig.CreateFromEnvironment(path: null, logger: logger);
         break;
     default:
         string warningMessage = string.Format("""

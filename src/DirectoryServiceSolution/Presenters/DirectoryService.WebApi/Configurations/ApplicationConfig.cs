@@ -331,20 +331,20 @@ public sealed class ApplicationConfig
         }
     }
 
-    public static ApplicationConfig CreateFromEnvironment(Serilog.ILogger? logger = null)
+    public static ApplicationConfig CreateFromEnvironment(string? path = null, Serilog.ILogger? logger = null)
     {
         ApplicationConfig config = new();
-        Dictionary<string, string?> options = CreateEnvOptionsMap();
+        Dictionary<string, string?> options = CreateEnvOptionsMap(path);
         Dictionary<string, string> errorClauses = new Dictionary<string, string>(optionsCount);
         SetupApplicationConfigOptions(config, options, errorClauses, logger);
         return config;
     }
 
-    public static ApplicationConfig CreateForDevelopment(string path, Serilog.ILogger? logger = null)
+    public static ApplicationConfig CreateForDevelopment(string? path = null, Serilog.ILogger? logger = null)
     {
         return File.Exists(path) ?
         CreateFromEnvFile(path, logger)
-        : CreateFromEnvironment(logger);
+        : CreateFromEnvironment(path, logger);
     }
 
     public static ApplicationConfig CreateFromEnvFile(string path, Serilog.ILogger? logger = null)
@@ -365,6 +365,23 @@ public sealed class ApplicationConfig
     {
         Dictionary<string, string?> configuration = new Dictionary<string, string?>();
         int linesRead = 1;
+
+        if (path == ".env")
+        {
+            string bd = Path.Combine(AppContext.BaseDirectory, path);
+            string cwd = Path.Combine(AppContext.BaseDirectory, path);
+
+            if (File.Exists(bd))
+            {
+                path = bd;
+            }
+
+            if (File.Exists(cwd))
+            {
+                path = cwd;
+            }
+        }
+
         using (FileStream stream = new FileStream(path, FileMode.Open))
         {
             using (StreamReader reader = new StreamReader(stream))
