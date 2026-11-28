@@ -30,4 +30,7 @@
     <ProjectReference Include="..\..\UtilityLibraries\ResultLibrary.AspNetCore\ResultLibrary.AspNetCore.csproj" />
     <ProjectReference Include="..\..\UtilityLibraries\ResultLibrary\ResultLibrary.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include=".env" CopyToOutputDirectory="Always"></None>
+  </ItemGroup>
 </Project>

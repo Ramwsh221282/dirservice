@@ -74,198 +74,296 @@ public sealed class CorsConfig
 
 public sealed class ApplicationConfig
 {
-    public DatabaseConfig Database { get; }
-    public SeqConfig Seq { get; }
+    const int optionsCount = 5;
+    const string error_suffix = "is not specified in environment variables";
+    const string error_pattern = "{0} {1}";
+    private DatabaseConfig? _database;
+    private SeqConfig? _seq;
+    private SeedConfig? _seed;
+    private IdentityConfig? _identity;
+    private CorsConfig? _cors;
 
-    public SeedConfig Seed { get; }
-
-    public IdentityConfig Identity { get; }
-
-    public CorsConfig Cors { get; }
-
-    private ApplicationConfig(
-        DatabaseConfig database,
-        SeqConfig seq,
-        SeedConfig seed,
-        IdentityConfig identity,
-        CorsConfig cors)
+    public DatabaseConfig Database
     {
-        Database = database;
-        Seq = seq;
-        Seed = seed;
-        Identity = identity;
-        Cors = cors;
+        get
+        {
+            if (_database == null)
+                throw new ApplicationException("Failed at config initialization");
+            return _database;
+        }
     }
 
-    public static ApplicationConfig CreateFromEnvironment()
+    public SeqConfig Seq
     {
-        string? hostName = Environment.GetEnvironmentVariable(DatabaseConfig.HostNameKey);
-        if (string.IsNullOrWhiteSpace(hostName))
+        get
         {
-            throw new ApplicationException(string.Format("{0} is not specified in environment variables", DatabaseConfig.HostNameKey));
+            if (_seq == null)
+                throw new ApplicationException("Failed at config initialization");
+            return _seq;
+        }
+    }
+
+    public SeedConfig Seed
+    {
+        get
+        {
+            if (_seed == null)
+                throw new ApplicationException("Failed at config initialization");
+            return _seed;
+        }
+    }
+
+    public IdentityConfig Identity
+    {
+        get
+        {
+            if (_identity == null)
+                throw new ApplicationException("Failed at config initialization");
+            return _identity;
+        }
+    }
+
+    public CorsConfig Cors
+    {
+        get
+        {
+            if (_cors == null)
+                throw new ApplicationException("Failed at config initialization");
+            return _cors;
+        }
+    }
+
+    /// <summary>
+    /// Создаёт словарь с настройками приложения. 
+    /// Настройки беруться из окружения или файла окружения `.env`.
+    /// <param name="path">Путь к файлу `.env`, если используется файл `.env`.</param>
+    /// </summary>
+    private static Dictionary<string, string?> CreateEnvOptionsMap(string? path = null)
+    {
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            return CreateConfigurationMap(path);
         }
 
-        int port = int.Parse(Environment.GetEnvironmentVariable(DatabaseConfig.PortKey) ?? "");
-        if (port == 0)
+        Dictionary<string, string?> map = new Dictionary<string, string?>(optionsCount);
+        map[DatabaseConfig.DatabaseNameKey] = Environment.GetEnvironmentVariable(DatabaseConfig.DatabaseNameKey);
+        map[DatabaseConfig.HostNameKey] = Environment.GetEnvironmentVariable(DatabaseConfig.HostNameKey);
+        map[DatabaseConfig.PasswordKey] = Environment.GetEnvironmentVariable(DatabaseConfig.PasswordKey);
+        map[DatabaseConfig.PortKey] = Environment.GetEnvironmentVariable(DatabaseConfig.PortKey);
+        map[DatabaseConfig.UserNameKey] = Environment.GetEnvironmentVariable(DatabaseConfig.UserNameKey);
+
+        map[SeedConfig.Key] = Environment.GetEnvironmentVariable(SeedConfig.Key);
+
+        map[SeqConfig.HostKey] = Environment.GetEnvironmentVariable(SeqConfig.HostKey);
+
+        map[CorsConfig.PolicyName] = Environment.GetEnvironmentVariable(CorsConfig.PolicyName);
+        map[CorsConfig.AllowedOriginsKey] = Environment.GetEnvironmentVariable(CorsConfig.AllowedOriginsKey);
+
+        map[IdentityConfig.JwtHashKeyKey] = Environment.GetEnvironmentVariable(IdentityConfig.JwtHashKeyKey);
+
+        return map;
+    }
+
+    private static void LogErrors(Serilog.ILogger logger, Dictionary<string, string> errors)
+    {
+        bool hasErrors = errors.Count > 0;
+
+        if (hasErrors)
         {
-            throw new ApplicationException(string.Format("{0} is not specified in environment variables", DatabaseConfig.PortKey));
+            foreach (string key in errors.Keys)
+            {
+                logger.Fatal("ERROR: {option}", errors[key]);
+            }
+            throw new ApplicationException(
+                    "Failed at application configuration setup."
+                );
+        }
+        else
+        {
+            logger.Information(
+                "Configuration successfully loaded {count} options.",
+                optionsCount
+            );
+        }
+    }
+
+    private static string FormatError(string pattern, params string[] keys)
+    {
+        return string.Format(pattern, keys);
+    }
+
+    private static void SetupApplicationConfigOptions(
+        ApplicationConfig configuration,
+        Dictionary<string, string?> options,
+        Dictionary<string, string> errorsSource,
+        Serilog.ILogger? logger = null)
+    {
+        options.TryGetValue(DatabaseConfig.HostNameKey, out string? db_hostName);
+        options.TryGetValue(DatabaseConfig.PortKey, out string? db_port);
+        options.TryGetValue(DatabaseConfig.UserNameKey, out string? db_userName);
+        options.TryGetValue(DatabaseConfig.DatabaseNameKey, out string? db_name);
+        options.TryGetValue(DatabaseConfig.PasswordKey, out string? db_password);
+        options.TryGetValue(SeqConfig.HostKey, out string? seq_hostname);
+        options.TryGetValue(SeedConfig.Key, out string? seed_useSeed);
+        options.TryGetValue(IdentityConfig.JwtHashKeyKey, out string? identity_jwtHashKey);
+
+        if (string.IsNullOrWhiteSpace(db_hostName))
+        {
+            errorsSource[DatabaseConfig.HostNameKey] = FormatError(
+                error_pattern,
+                DatabaseConfig.HostNameKey,
+                error_suffix
+            );
+        }
+        if (!int.TryParse(db_port ?? ReadOnlySpan<char>.Empty, out int db_port_parsed))
+        {
+            errorsSource[DatabaseConfig.PortKey] = FormatError(
+                error_pattern,
+                DatabaseConfig.PortKey,
+                error_suffix
+            );
+        }
+        if (string.IsNullOrWhiteSpace(db_userName))
+        {
+            errorsSource[DatabaseConfig.UserNameKey] = FormatError(
+                error_pattern,
+                DatabaseConfig.UserNameKey,
+                error_suffix
+            );
+        }
+        if (string.IsNullOrWhiteSpace(db_name))
+        {
+            errorsSource[DatabaseConfig.DatabaseNameKey] = FormatError(
+                error_pattern,
+                DatabaseConfig.DatabaseNameKey,
+                error_suffix
+            );
+        }
+        if (string.IsNullOrWhiteSpace(db_password))
+        {
+            errorsSource[DatabaseConfig.PasswordKey] = FormatError(
+                error_pattern,
+                DatabaseConfig.PasswordKey,
+                error_suffix
+            );
+        }
+        if (string.IsNullOrWhiteSpace(seq_hostname))
+        {
+            errorsSource[SeqConfig.HostKey] = FormatError(
+                error_pattern,
+                SeqConfig.HostKey,
+                error_suffix
+            );
+        }
+        else
+        {
+            configuration._seq = new SeqConfig(seq_hostname);
         }
 
-        string? userName = Environment.GetEnvironmentVariable(DatabaseConfig.UserNameKey);
-        if (string.IsNullOrWhiteSpace(userName))
+        int seed_variant = -1;
+        if (string.IsNullOrWhiteSpace(seed_useSeed))
         {
-            throw new ApplicationException(string.Format("{0} is not specified in environment variables", DatabaseConfig.UserNameKey));
+            errorsSource[SeedConfig.Key] = FormatError(
+                error_pattern,
+                SeedConfig.Key,
+                error_suffix
+            );
+        }
+        else
+        {
+            string lower = seed_useSeed.Trim().ToLower();
+            switch (lower)
+            {
+                case "true":
+                    seed_variant = 0;
+                    break;
+                case "false":
+                    seed_variant = 1;
+                    break;
+                default:
+                    break;
+            }
+        }
+        if (seed_variant == -1)
+        {
+            errorsSource[SeedConfig.Key] =
+                string.Format("Option: {0} should be either true or false.", SeedConfig.Key);
+        }
+        else
+        {
+            configuration._seed = new SeedConfig(seed_variant == 0 ? true : false);
         }
 
-        string? password = Environment.GetEnvironmentVariable(DatabaseConfig.PasswordKey);
-        if (string.IsNullOrWhiteSpace(password))
+        if (string.IsNullOrWhiteSpace(identity_jwtHashKey))
         {
-            throw new ApplicationException(string.Format("{0} is not specified in environment variables", DatabaseConfig.PasswordKey));
+            errorsSource[IdentityConfig.JwtHashKeyKey] =
+                FormatError(error_pattern, IdentityConfig.JwtHashKeyKey);
+        }
+        else
+        {
+            configuration._identity = new(identity_jwtHashKey);
         }
 
-        string? databaseName = Environment.GetEnvironmentVariable(DatabaseConfig.DatabaseNameKey);
-        if (string.IsNullOrWhiteSpace(databaseName))
+        if (logger != null)
         {
-            throw new ApplicationException(string.Format("{0} is not specified in environment variables", DatabaseConfig.DatabaseNameKey));
+            LogErrors(logger, errorsSource);
         }
 
-        string? seqHost = Environment.GetEnvironmentVariable(SeqConfig.HostKey);
-        if (string.IsNullOrWhiteSpace(seqHost))
-        {
-            throw new ApplicationException(string.Format("{0} is not specified in environment variables", SeqConfig.HostKey));
-        }
 
-        bool useSeed = Environment.GetEnvironmentVariable(SeedConfig.Key)?.ToLower() == "true";
-
-        IdentityConfig identity = IdentityConfig.CreateFromEnvironment();
-        CorsConfig cors = CorsConfig.FromRawValue(
+        configuration._cors = CorsConfig.FromRawValue(
             Environment.GetEnvironmentVariable(CorsConfig.AllowedOriginsKey)
         );
 
-        DatabaseConfig config = new(hostName, port, userName, password, databaseName);
-        SeqConfig seq = new(seqHost);
-        SeedConfig seed = new(useSeed);
-        return new ApplicationConfig(config, seq, seed, identity, cors);
+        if (
+            !string.IsNullOrWhiteSpace(db_userName)
+            && !string.IsNullOrWhiteSpace(db_hostName)
+            && !string.IsNullOrWhiteSpace(db_userName)
+            && !string.IsNullOrWhiteSpace(db_password)
+            && !string.IsNullOrWhiteSpace(db_name))
+        {
+            configuration._database = new DatabaseConfig(
+                db_hostName,
+                db_port_parsed,
+                db_userName,
+                db_password,
+                db_name
+            );
+        }
     }
 
-    public static ApplicationConfig CreateForDevelopment(string path)
+    public static ApplicationConfig CreateFromEnvironment(Serilog.ILogger? logger = null)
     {
-        return File.Exists(path) ? CreateFromEnvFile(path) : CreateFromEnvironment();
+        ApplicationConfig config = new();
+        Dictionary<string, string?> options = CreateEnvOptionsMap();
+        Dictionary<string, string> errorClauses = new Dictionary<string, string>(optionsCount);
+        SetupApplicationConfigOptions(config, options, errorClauses, logger);
+        return config;
     }
 
-    public static ApplicationConfig CreateFromEnvFile(string path)
+    public static ApplicationConfig CreateForDevelopment(string path, Serilog.ILogger? logger = null)
+    {
+        return File.Exists(path) ?
+        CreateFromEnvFile(path, logger)
+        : CreateFromEnvironment(logger);
+    }
+
+    public static ApplicationConfig CreateFromEnvFile(string path, Serilog.ILogger? logger = null)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
             throw new ApplicationException(string.Format(".env file path is not specified. Specified: {0}", path));
         }
 
-        Dictionary<string, string> configuration = CreateConfigurationMap(path);
-        DatabaseConfig database = CreateDbConfiguration(configuration);
-        SeqConfig seq = CreateSeqConfiguration(configuration);
-        SeedConfig seed = CreateSeedConfiguration(configuration);
-        IdentityConfig identity = CreateIdentityConfiguration(configuration);
-        CorsConfig cors = CorsConfig.FromRawValue(
-            configuration.GetValueOrDefault(CorsConfig.AllowedOriginsKey)
-        );
-        return new ApplicationConfig(database, seq, seed, identity, cors);
+        ApplicationConfig config = new();
+        Dictionary<string, string?> options = CreateEnvOptionsMap(path);
+        Dictionary<string, string> errorClauses = new Dictionary<string, string>();
+        SetupApplicationConfigOptions(config, options, errorClauses, logger);
+        return config;
     }
 
-    private static SeedConfig CreateSeedConfiguration(Dictionary<string, string> configuration)
+    private static Dictionary<string, string?> CreateConfigurationMap(string path)
     {
-        bool useSeed = configuration.ContainsKey(SeedConfig.Key) && configuration[SeedConfig.Key].ToLower() == "true";
-        return new SeedConfig(useSeed);
-    }
-
-    private static IdentityConfig CreateIdentityConfiguration(Dictionary<string, string> configuration)
-    {
-        if (!configuration.ContainsKey(IdentityConfig.JwtHashKeyKey))
-        {
-            throw new ApplicationException(string.Format("{0} is not specified in .env file", IdentityConfig.JwtHashKeyKey));
-        }
-
-        string jwtHashkey = configuration[IdentityConfig.JwtHashKeyKey];
-        if (string.IsNullOrWhiteSpace(jwtHashkey))
-        {
-            throw new ApplicationException(string.Format("{0} is not specified in .env file", IdentityConfig.JwtHashKeyKey));
-        }
-
-        return new IdentityConfig(jwtHashkey);
-    }
-
-    private static SeqConfig CreateSeqConfiguration(Dictionary<string, string> configuration)
-    {
-        if (!configuration.ContainsKey(SeqConfig.HostKey))
-        {
-            throw new ApplicationException(string.Format("{0} is not specified in .env file", SeqConfig.HostKey));
-        }
-
-        string seqHost = configuration[SeqConfig.HostKey];
-        if (string.IsNullOrWhiteSpace(seqHost))
-        {
-            throw new ApplicationException(string.Format("{0} is not specified in .env file", SeqConfig.HostKey));
-        }
-
-        return new SeqConfig(seqHost);
-    }
-
-    private static DatabaseConfig CreateDbConfiguration(Dictionary<string, string> configuration)
-    {
-        if (!configuration.ContainsKey(DatabaseConfig.HostNameKey))
-        {
-            throw new ApplicationException(string.Format("{0} is not specified in .env file", DatabaseConfig.HostNameKey));
-        }
-
-        if (!configuration.ContainsKey(DatabaseConfig.UserNameKey))
-        {
-            throw new ApplicationException(string.Format("{0} is not specified in .env file", DatabaseConfig.UserNameKey));
-        }
-
-        if (!configuration.ContainsKey(DatabaseConfig.PasswordKey))
-        {
-            throw new ApplicationException(string.Format("{0} is not specified in .env file", DatabaseConfig.PasswordKey));
-        }
-
-        if (!configuration.ContainsKey(DatabaseConfig.PortKey))
-        {
-            throw new ApplicationException(string.Format("{0} is not specified in .env file", DatabaseConfig.PortKey));
-        }
-
-        string host = configuration[DatabaseConfig.HostNameKey];
-        if (string.IsNullOrWhiteSpace(host))
-        {
-            throw new ApplicationException(string.Format("{0} is not specified in .env file", DatabaseConfig.HostNameKey));
-        }
-
-        int port = int.Parse(configuration[DatabaseConfig.PortKey]);
-        if (port <= 0)
-        {
-            throw new ApplicationException(string.Format("{0} is not specified in .env file", DatabaseConfig.PortKey));
-        }
-
-        string username = configuration[DatabaseConfig.UserNameKey];
-        if (string.IsNullOrWhiteSpace(username))
-        {
-            throw new ApplicationException(string.Format("{0} is not specified in .env file", DatabaseConfig.UserNameKey));
-        }
-
-        string databaseName = configuration[DatabaseConfig.DatabaseNameKey];
-        if (string.IsNullOrWhiteSpace(databaseName))
-        {
-            throw new ApplicationException(string.Format("{0} is not specified in .env file", DatabaseConfig.DatabaseNameKey));
-        }
-
-        string password = configuration[DatabaseConfig.PasswordKey];
-        if (string.IsNullOrWhiteSpace(password))
-        {
-            throw new ApplicationException(string.Format("{0} is not specified in .env file", DatabaseConfig.PasswordKey));
-        }
-        return new DatabaseConfig(host, port, username, password, databaseName);
-    }
-
-    private static Dictionary<string, string> CreateConfigurationMap(string path)
-    {
-        Dictionary<string, string> configuration = new Dictionary<string, string>();
+        Dictionary<string, string?> configuration = new Dictionary<string, string?>();
         int linesRead = 1;
         using (FileStream stream = new FileStream(path, FileMode.Open))
         {
