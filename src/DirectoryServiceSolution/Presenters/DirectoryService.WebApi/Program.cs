@@ -6,12 +6,13 @@ using DirectoryService.WebApi.Middlewares;
 using DirectoryService.WebApi.Seeding;
 using Serilog;
 
-var logger = new LoggerConfiguration()
+Serilog.ILogger logger = new LoggerConfiguration()
     .WriteTo
     .Console()
     .WriteTo
     .Debug()
     .CreateLogger();
+
 
 logger.Information("Application is starting...");
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -56,10 +57,10 @@ logger.Information("Resolved {0} `ASPNETCORE_ENVIRONMENT` environment variable",
 switch (environment)
 {
     case "development":
-        config = ApplicationConfig.CreateForDevelopment(".env", logger);
+        config = ApplicationConfig.CreateForDevelopment(".env", ref logger!);
         break;
     case "production":
-        config = ApplicationConfig.CreateFromEnvironment(path: null, logger: logger);
+        config = ApplicationConfig.CreateFromEnvironment(path: null, ref logger!);
         break;
     default:
         string warningMessage = string.Format("""
@@ -68,7 +69,7 @@ switch (environment)
         Consider having `.env` file near `DirectoryService.WebApi.csproj` file.
         """);
         logger.Warning(warningMessage);
-        config = ApplicationConfig.CreateForDevelopment(".env", logger);
+        config = ApplicationConfig.CreateForDevelopment(".env", ref logger!);
         break;
 }
 

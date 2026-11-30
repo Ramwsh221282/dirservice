@@ -1,4 +1,5 @@
 using DirectoryService.Infrastructure.Identity.Configuration;
+using Serilog;
 
 public sealed class DatabaseConfig
 {
@@ -331,23 +332,33 @@ public sealed class ApplicationConfig
         }
     }
 
-    public static ApplicationConfig CreateFromEnvironment(string? path = null, Serilog.ILogger? logger = null)
+    public static ApplicationConfig CreateFromEnvironment(string? path, ref Serilog.ILogger? logger)
     {
         ApplicationConfig config = new();
         Dictionary<string, string?> options = CreateEnvOptionsMap(path);
         Dictionary<string, string> errorClauses = new Dictionary<string, string>(optionsCount);
         SetupApplicationConfigOptions(config, options, errorClauses, logger);
+        if (config._seq != null)
+        {
+            string host = config._seq.Host;
+            logger = new LoggerConfiguration()
+                .WriteTo.Console()
+                .WriteTo.Debug()
+                .WriteTo.Seq(host)
+                .CreateLogger();
+        }
+
         return config;
     }
 
-    public static ApplicationConfig CreateForDevelopment(string? path = null, Serilog.ILogger? logger = null)
+    public static ApplicationConfig CreateForDevelopment(string? path, ref Serilog.ILogger? logger)
     {
         return File.Exists(path) ?
-        CreateFromEnvFile(path, logger)
-        : CreateFromEnvironment(path, logger);
+        CreateFromEnvFile(path, ref logger)
+        : CreateFromEnvironment(path, ref logger);
     }
 
-    public static ApplicationConfig CreateFromEnvFile(string path, Serilog.ILogger? logger = null)
+    public static ApplicationConfig CreateFromEnvFile(string path, ref Serilog.ILogger? logger)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -358,6 +369,16 @@ public sealed class ApplicationConfig
         Dictionary<string, string?> options = CreateEnvOptionsMap(path);
         Dictionary<string, string> errorClauses = new Dictionary<string, string>();
         SetupApplicationConfigOptions(config, options, errorClauses, logger);
+        if (config._seq != null)
+        {
+            string host = config._seq.Host;
+            logger = new LoggerConfiguration()
+                .WriteTo.Console()
+                .WriteTo.Debug()
+                .WriteTo.Seq(host)
+                .CreateLogger();
+        }
+
         return config;
     }
 

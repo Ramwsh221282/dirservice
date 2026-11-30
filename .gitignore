@@ -6,6 +6,14 @@
 # dotenv files
 .env
 
+dev-docker-compose.yml
+**/dev-docker-compose.yml
+
+.vscode
+.vscode/
+**/.vscode/*
+**/.vscode/
+
 .zed/
 .zed/*
 **/.zed/*
